@@ -21,7 +21,7 @@ pre{border:1px solid #8888;border-radius:8px;padding:12px;white-space:pre-wrap;o
 </head>
 <body>
 <h1>ロボットカー 初送信テスト</h1>
-<p>純正ソフトが送った「前進・中速・1秒」と同じデータを、ロボット1台に送ります。ロボットに今入っているプログラムは上書きされます。</p>
+<p>「前進」か「後進」（中速・1秒）を、ロボット1台に送ります。ロボットに今入っているプログラムは上書きされます。</p>
 
 <h2>1. 準備</h2>
 <label><input type="checkbox" class="chk">純正ソフトを閉じた</label>
@@ -29,23 +29,30 @@ pre{border:1px solid #8888;border-radius:8px;padding:12px;white-space:pre-wrap;o
 <label><input type="checkbox" class="chk">車輪を浮かせた</label>
 
 <h2>2. ロボットを選ぶ</h2>
+<ol>
+<li>USBを<b>抜いた状態</b>で、下のボタンを押す</li>
+<li>一覧の画面が出てから、USBを挿す</li>
+<li>ロボットが出たら、<b>すぐに</b>選んで「接続」を押す</li>
+</ol>
 <button id="connect" disabled>ロボットを選ぶ</button>
 
 <h2>3. 送る</h2>
-<button id="send" disabled>「前進1秒」を送る</button>
+<label><input type="radio" name="dir" value="0">前進1秒</label>
+<label><input type="radio" name="dir" value="1" checked>後進1秒</label>
+<button id="send" disabled>「後進1秒」を送る</button>
 
 <div id="state" role="status">準備の3つを確かめて、チェックを入れてください。</div>
 <progress id="bar" max="34" value="0" aria-label="送信の進み具合"></progress>
 
 <h2>4. 走らせる</h2>
-<p>「送信できました」と出たらUSBを外し、本体のボタンを押します。車輪が約1秒だけ前に回れば成功です。</p>
+<p>「送信できました」と出たらUSBを外し、本体のボタンを押します。選んだ向きに約1秒だけ車輪が回れば成功です。</p>
 
 <h2>くわしい記録</h2>
 <button id="copy">記録をコピー</button>
 <pre id="log"></pre>
 
 <script>
-const PACKETS=[
+const FORWARD=[
 "0100002000000000c1000202c200010141010064ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
 "0100002000000000c1000202c200010141010064ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
 "01200020ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
@@ -81,6 +88,9 @@ const PACKETS=[
 "08000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
 "08000000ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
 ];
+// 後進：前進のデータの命令 41（中速・前進）を 42（中速・後進）に変えただけ
+const BACK=FORWARD.map(h=>h.replace(/^(0100002000000000c1000202c2000101)41/,'$142'));
+const NAME=['前進1秒','後進1秒'],pick=()=>+document.querySelector('[name=dir]:checked').value;
 const $=id=>document.getElementById(id), chk=[...document.querySelectorAll('.chk')];
 let dev=null,busy=false,t0=0;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -112,6 +122,7 @@ function isRobot(d){
   return d.vendorId===0x2431&&d.productId===0x0311&&d.collections.some(c=>c.usagePage===0xFF00&&
     c.outputReports.some(r=>r.reportId===0&&r.items.reduce((a,i)=>a+i.reportSize*i.reportCount,0)===512));
 }
+document.querySelectorAll('[name=dir]').forEach(r=>r.onchange=()=>$('send').textContent=`「${NAME[pick()]}」を送る`);
 chk.forEach(c=>c.onchange=()=>{refresh();if(!dev&&chk.every(x=>x.checked))say('「ロボットを選ぶ」を押してください。');});
 $('connect').onclick=async()=>{
   try{
@@ -127,7 +138,7 @@ $('connect').onclick=async()=>{
 $('send').onclick=async()=>{
   if(busy)return;
   busy=true;refresh();$('bar').value=0;say('送っています。USBを抜かないでください。');
-  let n=0;
+  let n=0;const k=pick(),PACKETS=[FORWARD,BACK][k];$('bar').max=PACKETS.length;log(`「${NAME[k]}」を送る`);
   try{
     for(const h of PACKETS){
       await put(Uint8Array.from(h.match(/../g),x=>parseInt(x,16)),n);
